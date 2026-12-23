@@ -376,11 +376,47 @@ def test_task_result_does_not_cross_project_scope(runtime):
     encrypted, digest = cipher.encrypt(result)
     store.results[task_id] = (cipher.key_id, encrypted, digest)
     app.dependency_overrides[get_current_principal] = lambda: Principal(
-        subject="user-a", tenant_id="tenant-a", roles=frozenset({"read_only"}),
+        subject="user-a", tenant_id="local-development", roles=frozenset({"read_only"}),
         project_ids=frozenset({"different-project"}), auth_mode="oidc",
     )
     try:
         response = client.get(f"/api/v1/tasks/{task_id}/result")
     finally:
         app.dependency_overrides.clear()
-    assert response.status_code == 403
+    # Anti-enumeration: same tenant, different project looks like not found.
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Task not found"}
+
+
+def test_cross_project_task_is_indistinguishable_from_missing_task(runtime):
+    _store, _cipher = runtime
+    client = TestClient(app)
+    created = client.post(
+        "/api/v1/tasks",
+        headers={"Idempotency-Key": "notebook-task-0012"},
+        json=payload(),
+    )
+    assert created.status_code == 202
+    task_id = created.json()["task_id"]
+    missing_id = str(uuid4())
+
+    def other_project_principal() -> Principal:
+        return Principal(
+            subject="user-b",
+            tenant_id="local-development",
+            roles=frozenset({"developer"}),
+            project_ids=frozenset({"different-project"}),
+            auth_mode="oidc",
+        )
+
+    app.dependency_overrides[get_current_principal] = other_project_principal
+    try:
+        for method, suffix in (("get", ""), ("get", "/result"), ("post", "/cancel")):
+            existing = getattr(client, method)(f"/api/v1/tasks/{task_id}{suffix}")
+            missing = getattr(client, method)(f"/api/v1/tasks/{missing_id}{suffix}")
+            assert existing.status_code == 404, (method, suffix, existing.text)
+            assert existing.json() == {"detail": "Task not found"}
+            assert existing.status_code == missing.status_code
+            assert existing.json() == missing.json()
+    finally:
+        app.dependency_overrides.clear()

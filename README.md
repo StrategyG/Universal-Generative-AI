@@ -1,5 +1,13 @@
 # Universal Generative AI
 
+> **Status (23 Dec 2026): reference / dormant — not production-ready.**
+> Part of the [StrategyG](https://github.com/StrategyG) repository family.
+> This repository is kept as a reference implementation; it overlaps
+> areas covered by sibling StrategyG repositories and is not a deployed
+> service. Do not deploy or publish from this repository without an
+> explicit owner decision. No license file is present, so no usage
+> rights are granted by the repository being public.
+
 A modular API and orchestration foundation for multimodal generative workflows.
 
 ## Implemented
