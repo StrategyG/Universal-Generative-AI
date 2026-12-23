@@ -164,7 +164,12 @@ def _status(task: Any, request_id: UUID) -> TaskStatusResponse:
 def _authorize_task_project(principal: Principal, task: Any) -> None:
     if not isinstance(task.project_id, str) or not task.project_id:
         raise HTTPException(status_code=404, detail="Task not found")
-    ensure_project_access(principal, task.project_id)
+    try:
+        ensure_project_access(principal, task.project_id)
+    except HTTPException as exc:
+        # Anti-enumeration: a task in another project of the same tenant must
+        # be indistinguishable from a task that does not exist.
+        raise HTTPException(status_code=404, detail="Task not found") from exc
 
 
 @router.post("", response_model=TaskStatusResponse, status_code=status.HTTP_202_ACCEPTED)
